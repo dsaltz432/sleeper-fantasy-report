@@ -32,6 +32,7 @@ You can also open `public/index.html` straight from disk; it then uses the saved
 
 ## What's on the page
 
+- **Final week** (only while one regular-season week is left): what each team needs to make the playoffs or get a top-2 bye, win or lose, with exact point margins.
 - **Standings** seeded by league rules: top 4 by record, then the two highest point totals among everyone else (seeds 5 and 6). Seeds 7–12 go to the losers bracket.
 - **Points wildcard race** for seeds 5 and 6.
 - **Playoff & Toilet Bowl odds**: make playoffs, top-2 bye, reach final, win title, losers bracket, finish last.

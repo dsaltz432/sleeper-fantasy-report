@@ -199,6 +199,22 @@ td.sp { padding: 4px 10px; }
 #seedGrid th.l, #seedGrid td.l { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
 @media (max-width: 640px) { #seedGrid .team { min-width: 120px; } }
 .heat td.pending { color: var(--muted); }
+/* Final-week scenarios */
+.sc-sum { display: grid; gap: 4px; margin: 0; max-width: 80ch; }
+.sc-grid { columns: 3 320px; column-gap: 12px; margin-bottom: -12px; }
+.sc { background: var(--surface); border: 1px solid var(--line); break-inside: avoid; margin-bottom: 12px; }
+.sc-head { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 14px; border-bottom: 2px solid var(--ink); }
+.sc-head .chip { white-space: nowrap; }
+.sc-game { font-size: 13px; color: var(--muted); padding: 8px 14px 0; }
+.sc-goal { padding: 10px 14px 12px; display: grid; gap: 8px; }
+.sc-goal + .sc-goal { border-top: 1px solid var(--line); }
+.sc-goal h3 { font-family: var(--font-display); text-transform: uppercase; letter-spacing: .05em; font-size: 16px; margin: 0; display: flex; justify-content: space-between; gap: 8px; }
+.sc-res { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px; font-size: 14px; align-items: start; }
+.sc-res .chip { text-align: center; }
+.sc-res > b { font-variant-numeric: tabular-nums; }
+.sc-res p { margin: 0; }
+.sc-res ul { margin: 2px 0 6px; padding-left: 18px; font-variant-numeric: tabular-nums; }
+.sc-long td { white-space: normal; }
 details.method { background: var(--surface); border: 1px solid var(--line); padding: 12px 16px; }
 details.method summary { cursor: pointer; font-family: var(--font-display); text-transform: uppercase; font-weight: 600; letter-spacing: .05em; }
 details.method ul { margin: 10px 0 4px; padding-left: 20px; display: grid; gap: 6px; max-width: 80ch; }
@@ -226,8 +242,15 @@ footer { padding-top: 30px; font-size: 12.5px; color: var(--muted); }
     <div class="status"><span><span class="dot" id="dot"></span><span id="dataStatus">Loading…</span></span><span id="simStatus"></span></div>
   </header>
   <nav class="jump" aria-label="Sections">
-    <a href="#standings">Standings</a><a href="#race">Points race</a><a href="#odds">Odds</a><a href="#trends">Week to week</a><a href="#power">Power rankings</a><a href="#schedule">Schedule</a><a href="#sim">Simulator</a><a href="#method">How it works</a>
+    <a href="#scenarios" id="scenariosLink" style="display:none">Final week</a><a href="#standings">Standings</a><a href="#race">Points race</a><a href="#odds">Odds</a><a href="#trends">Week to week</a><a href="#power">Power rankings</a><a href="#schedule">Schedule</a><a href="#sim">Simulator</a><a href="#method">How it works</a>
   </nav>
+
+  <section id="scenarios" style="display:none">
+    <div class="sec-head"><h2 id="scTitle">What everyone needs</h2><p class="note" id="scNote"></p></div>
+    <div class="sc-sum" id="scSummary"></div>
+    <div class="sc-grid" id="scGrid"></div>
+    <div class="card scroll sc-long" id="scLong"></div>
+  </section>
 
   <section id="standings">
     <div class="sec-head"><h2>Standings</h2><p class="note">Seeded by league rules: top 4 by record, then the two highest point totals among everyone else.</p></div>
@@ -485,7 +508,7 @@ const SNAPSHOT = LEAGUE;
     const M = model(L);
     const T = ids.length;
     const acc = {};
-    ids.forEach(id => acc[id] = { playoffs: 0, top4: 0, wild: 0, bye: 0, final: 0, champ: 0, losers: 0, last: 0, wins: 0, pf: 0, seedDist: new Array(T).fill(0) });
+    ids.forEach(id => acc[id] = { playoffs: 0, top4: 0, wild: 0, bye: 0, final: 0, champ: 0, losers: 0, last: 0, wins: 0, pf: 0, seedDist: new Array(T).fill(0), next: { win: { n: 0, playoffs: 0, bye: 0 }, lose: { n: 0, playoffs: 0, bye: 0 } } });
     const remaining = [];
     for (let wk = L.lastScoredWeek + 1; wk <= L.regSeasonWeeks; wk++) remaining.push(pairs(L.matchups[wk]));
 
@@ -493,7 +516,7 @@ const SNAPSHOT = LEAGUE;
       const off = {};
       ids.forEach(id => off[id] = M.strengthSd * gauss(rng));
       const play = (id, wk) => M.muWeek(id, wk) + off[id] + M.weeklySd * gauss(rng);
-      const wins = {}, pf = {};
+      const wins = {}, pf = {}, nextRes = {};
       ids.forEach(id => { wins[id] = s[id].w + 0.5 * s[id].t; pf[id] = s[id].pf; });
       remaining.forEach((wkPairs, wi) => { const wk = L.lastScoredWeek + 1 + wi; for (const [a, b] of wkPairs) {
         const ov = overrides && overrides[wk + ":" + Math.min(a, b) + "-" + Math.max(a, b)];
@@ -508,9 +531,12 @@ const SNAPSHOT = LEAGUE;
         }
         pf[a] += pa; pf[b] += pb;
         if (aWins) wins[a]++; else wins[b]++;
+        if (wi === 0) { nextRes[a] = aWins ? "win" : "lose"; nextRes[b] = aWins ? "lose" : "win"; }
       } });
       const order = seed(ids, wins, pf);
-      order.forEach((id, i) => { acc[id].seedDist[i]++; acc[id].wins += wins[id]; acc[id].pf += pf[id]; });
+      order.forEach((id, i) => { acc[id].seedDist[i]++; acc[id].wins += wins[id]; acc[id].pf += pf[id];
+        const nx = nextRes[id] && acc[id].next[nextRes[id]];
+        if (nx) { nx.n++; if (i < 6) nx.playoffs++; if (i < 2) nx.bye++; } });
       const S = i => order[i - 1];
       for (let i = 1; i <= 4; i++) acc[S(i)].top4++;
       acc[S(5)].wild++; acc[S(6)].wild++;
@@ -527,6 +553,7 @@ const SNAPSHOT = LEAGUE;
       for (let i = 7; i <= T; i++) acc[S(i)].losers++;
       acc[toiletBowl(S, T, [at(pw), at(pw + 1), at(pw + 2)])].last++;
     }
+    const split = x => x.n ? { playoffs: x.playoffs / x.n, bye: x.bye / x.n } : null;
     const out = {};
     ids.forEach(id => {
       const a = acc[id];
@@ -534,6 +561,8 @@ const SNAPSHOT = LEAGUE;
         playoffs: a.playoffs / nSims, top4: a.top4 / nSims, wild: a.wild / nSims, bye: a.bye / nSims,
         final: a.final / nSims, champ: a.champ / nSims, losers: a.losers / nSims, last: a.last / nSims,
         projWins: a.wins / nSims, projPf: a.pf / nSims, seedDist: a.seedDist.map(c => c / nSims),
+        // odds given the team wins / loses its next game
+        next: { win: split(a.next.win), lose: split(a.next.lose) },
       };
     });
     return { teams: out, model: M, nSims, remaining };
@@ -569,11 +598,106 @@ const SNAPSHOT = LEAGUE;
     return out;
   }
 
+  // ---------- final-week scenarios ----------
+  // What each team needs in the last regular-season week, for a playoff spot and a top-2 bye.
+  // Every win/loss combination is checked. Points can't be enumerated, so each pair of teams is
+  // "ahead", "behind" or still open ("pts") on season points. With `practical`, a gap the model
+  // gives under a 1% chance of closing counts as settled; without it only results settle anything.
+  // Tied games are ignored. Returns null unless exactly one week is left.
+  //
+  // out[id].win / .lose = { playoffs, bye }, each { verdict: "in" | "out" | "open", record, points }:
+  //   record: { allowed, threats: [{ id, win, lose }] }  in the top N if at most `allowed` threats finish ahead
+  //   points: { allowed, threats: [{ id, mayTop4, pts }], taken: [id] }  otherwise, gets a wildcard if at most
+  //           `allowed` threats miss the top 4 and have more points (`taken` already counted against it)
+  function finalWeek(L, practical) {
+    const wk = L.lastScoredWeek + 1;
+    if (wk !== L.regSeasonWeeks) return null;
+    const ids = teamIds(L), s = stats(L, L.lastScoredWeek), games = pairs(L.matchups[wk]);
+    const M = practical ? model(L) : null;
+    const sdDiff = M && Math.sqrt(2 * (M.weeklySd ** 2 + M.strengthSd ** 2));
+    const base = id => s[id].w + 0.5 * s[id].t;
+    const opp = {}; games.forEach(([a, b]) => { opp[a] = b; opp[b] = a; });
+
+    // Is y ahead of t on season points? won: set of this week's winners
+    const ptsState = (t, y, won) => {
+      const gap = s[y].pf - s[t].pf;
+      if (opp[t] === y) { // the winner of a head-to-head also outscored the other
+        if (won.has(t) && gap <= 0) return "behind";
+        if (won.has(y) && gap >= 0) return "ahead";
+      }
+      if (!M) return "pts";
+      const zz = (gap + M.muWeek(y, wk) - M.muWeek(t, wk)) / sdDiff;
+      return zz > 2.326 ? "ahead" : zz < -2.326 ? "behind" : "pts";
+    };
+    // Is y ahead of t by record (points break ties)?
+    const recState = (t, y, won) => {
+      const d = base(y) + (won.has(y) ? 1 : 0) - base(t) - (won.has(t) ? 1 : 0);
+      return d > 0 ? "ahead" : d < 0 ? "behind" : ptsState(t, y, won);
+    };
+    const combos = [];
+    for (let m = 0; m < 1 << games.length; m++) combos.push(new Set(games.map(([a, b], i) => m >> i & 1 ? a : b)));
+    const rank = (t, won) => { // best and worst possible rank by record
+      let lo = 1, hi = 1;
+      ids.forEach(y => { if (y === t) return; const c = recState(t, y, won); if (c === "ahead") lo++; if (c !== "behind") hi++; });
+      return [lo, hi];
+    };
+    const ranks = combos.map(won => { const r = {}; ids.forEach(id => r[id] = rank(id, won)); return r; });
+
+    const out = {};
+    ids.forEach(t => {
+      out[t] = { opp: opp[t] };
+      const rivals = ids.filter(y => y !== t);
+      for (const res of ["win", "lose"]) {
+        const idx = combos.map((_, i) => i).filter(i => combos[i].has(t) === (res === "win"));
+
+        const byRecord = N => {
+          let allowed = N - 1; const threats = [];
+          rivals.forEach(y => {
+            const st = {};
+            idx.forEach(i => { st[combos[i].has(y) ? "win" : "lose"] = recState(t, y, combos[i]); });
+            const v = Object.values(st);
+            if (v.every(c => c === "ahead")) allowed--;
+            else if (v.some(c => c !== "behind")) threats.push({ id: y, win: st.win, lose: st.lose });
+          });
+          return allowed < 0 ? null : { allowed, threats };
+        };
+
+        const byeV = idx.map(i => ranks[i][t][1] <= 2 ? "in" : ranks[i][t][0] > 2 ? "out" : "open");
+        const merge = v => v.every(x => x === "in") ? "in" : v.every(x => x === "out") ? "out" : "open";
+
+        // Points wildcard: only matters in combinations where t isn't sure of the top 4
+        const need = idx.filter(i => ranks[i][t][1] > 4);
+        const blocks = (y, i) => { // "yes" | "no" | "maybe": y misses the top 4 with more points than t
+          const p = ptsState(t, y, combos[i]), [lo, hi] = ranks[i][y];
+          return hi <= 4 || p === "behind" ? "no" : lo > 4 && p === "ahead" ? "yes" : "maybe";
+        };
+        const threats = [], taken = [];
+        rivals.forEach(y => {
+          const b = need.map(i => blocks(y, i));
+          if (b.length && b.every(x => x === "yes")) taken.push(y);
+          else if (b.some(x => x !== "no")) threats.push({ id: y, mayTop4: need.some(i => ranks[i][y][0] <= 4), pts: need.every(i => ptsState(t, y, combos[i]) === "ahead") ? "ahead" : "pts" });
+        });
+        const points = taken.length > 1 ? null : { allowed: 1 - taken.length, threats, taken };
+        const poV = idx.map(i => {
+          if (ranks[i][t][1] <= 4) return "in";
+          const b = rivals.map(y => blocks(y, i));
+          if (b.filter(x => x !== "no").length <= 1) return "in";
+          return ranks[i][t][0] > 4 && b.filter(x => x === "yes").length > 1 ? "out" : "open";
+        });
+        out[t][res] = {
+          playoffs: { verdict: merge(poV), record: byRecord(4), points },
+          bye: { verdict: merge(byeV), record: byRecord(2) },
+        };
+      }
+    });
+    return out;
+  }
+
   function avg(a) { return a.reduce((x, y) => x + y, 0) / a.length; }
   function sd(a) { const m = avg(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); }
   function z(a) { const m = avg(a), d = Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length) || 1; return a.map(v => (v - m) / d); }
 
-  const API = { stats, seed, powerRankings, simulate, model, pairs, teamIds, projRos, projWeight, asOf, seedsAfter };
+  const API = { stats, seed, powerRankings, simulate, model, pairs, teamIds, projRos, projWeight, asOf, seedsAfter, finalWeek };
   if (typeof module !== "undefined") module.exports = API; else root.Engine = API;
 })(this);
 
@@ -640,6 +764,8 @@ const SNAPSHOT = LEAGUE;
     const teamCell = id => `<div class="team"><span class="tn">${esc(T(id).team)}</span><span class="on">${esc(T(id).owner)}</span></div>`;
     const pctCell = (v, cls) => `<div class="pct ${cls || ""}"><b>${pct(v)}</b><span class="bar"><i style="width:${(v * 100).toFixed(1)}%"></i></span></div>`;
     const rec = id => `${S[id].w}-${S[id].l}${S[id].t ? "-" + S[id].t : ""}`;
+
+    drawScenarios(L, R, S, seedOf, teamCell, rec);
 
     // ---- odds table (sortable)
     const cols = [
@@ -799,11 +925,123 @@ const SNAPSHOT = LEAGUE;
         L.proj.provider === "Sleeper"
           ? `Projections refresh from Sleeper automatically every few hours (last update ${L.proj.asOf}).`
           : `Projections come from a saved snapshot, because the site's projection service couldn't be reached.`] : []),
+      `<b>Final week:</b> when one regular-season week is left, the page checks every win/loss combination of the remaining games and lists what each team needs. Point margins come from season totals before the week's games. A points gap the model gives less than a 1% chance of closing is treated as settled; "clinched" is only used when no score could change it. Tied games are ignored.`,
       `<b>Week to week</b> re-runs the same simulation as it stood after each past week, using only the results through that week. Today's projections are used for every week, so the changes show what the games did, not roster moves.`,
       `<b>Luck</b> is actual wins minus the wins a team would expect from its all-play record.`,
       `<b>Scoring:</b> all points come straight from Sleeper using league settings (PPR, 5-point passing TDs, 0.04 per passing yard, 0.1 per completion and −0.1 per incompletion, −1 per interception, −2 per fumble lost, and bonus points for 40+ yard plays).`,
     ].map(t => `<li>${t}</li>`).join("");
     $("foot").innerHTML = `League ID ${esc(L.id)} · Data from the <a href="https://docs.sleeper.com/">Sleeper API</a>. Odds are estimates from simulation, not guarantees.`;
+  }
+
+  // ---------- Final-week scenarios ----------
+  // Shown only while exactly one regular-season week is left.
+  function drawScenarios(L, R, S, seedOf, teamCell, rec) {
+    const sure = Engine.finalWeek(L, false), F = Engine.finalWeek(L, true);
+    $("scenarios").style.display = $("scenariosLink").style.display = F ? "" : "none";
+    if (!F) return;
+    const wk = L.regSeasonWeeks, O = R.teams;
+    const ids = Engine.teamIds(L).sort((a, b) => seedOf[a] - seedOf[b]);
+    const nm = id => esc(L.teams[id].owner);
+    const list = a => a.map(nm).join(", ");
+
+    // "clinched" / "eliminated" hold whatever the scores; "in" / "out" are beyond realistic doubt
+    const state = (id, res, goal) => {
+      const v = sure[id][res][goal].verdict, p = O[id].next[res] && O[id].next[res][goal];
+      if (v !== "open") return v === "in" ? "clinched" : "eliminated";
+      const pv = F[id][res][goal].verdict;
+      if (pv !== "open") return pv;
+      return p == null ? "open" : p >= 0.995 ? "in" : p < 0.005 ? "out" : "open";
+    };
+    const overall = (id, goal) => {
+      const a = state(id, "win", goal), b = state(id, "lose", goal);
+      if (a === b) return a;
+      const good = x => x === "clinched" || x === "in", bad = x => x === "eliminated" || x === "out";
+      return good(a) && good(b) ? "in" : bad(a) && bad(b) ? "out" : "open";
+    };
+
+    // What team t has to do on points against y (gap = season points before this week)
+    const ptsNeed = (t, y, who) => {
+      const gap = S[y].pf - S[t].pf;
+      return gap > 0 ? `pass ${who} on points (down ${gap.toFixed(2)})` : `stay ahead of ${who} on points (up ${(-gap).toFixed(2)})`;
+    };
+    const cap = s => s[0].toUpperCase() + s.slice(1);
+    const recordNeed = (t, th) => {
+      const y = th.id, p = "you " + ptsNeed(t, y, "them");
+      if (th.win === "pts" && th.lose === "behind") return `${nm(y)} loses, or ${p}`;
+      if (th.win === "ahead" && th.lose === "pts") return `${nm(y)} loses, and ${p}`;
+      if (th.win === "ahead" && th.lose === "behind") return `${nm(y)} loses`;
+      return cap(ptsNeed(t, y, nm(y)));
+    };
+    const pointsNeed = (t, th) => th.pts === "ahead" ? `${nm(th.id)} finishes in the top 4` : cap(ptsNeed(t, th.id, nm(th.id))) + (th.mayTop4 ? `, or ${nm(th.id)} finishes in the top 4` : "");
+    const needs = (lead, items, allowed) => {
+      const n = items.length - allowed;
+      const how = items.length === 1 ? "" : n === items.length ? (n === 2 ? "both of these" : "all of these") : `at least ${n} of these ${items.length}`;
+      return `<p>${lead}${how ? " " + how : ""}:</p><ul>${items.map(x => `<li>${x}</li>`).join("")}</ul>`;
+    };
+
+    function conditions(t, res, goal) {
+      const g = F[t][res][goal], parts = [], r = g.record, p = g.points;
+      const hasR = r && r.threats.length > r.allowed;
+      const hasP = p && p.threats.length > p.allowed;
+      if (hasR) parts.push(needs(goal === "bye" ? "Needs" : hasP ? "<b>Top 4 on record</b> needs" : "Stays in the top 4 with", r.threats.map(th => recordNeed(t, th)), r.allowed));
+      if (hasP) {
+        const gap = th => S[th.id].pf - S[t].pf;
+        const th = p.threats.slice().sort((a, b) => gap(b) - gap(a));
+        const taken = p.taken.length ? ` (${list(p.taken)} is set to take the other)` : "";
+        parts.push(needs(`${hasR ? "Or a <b>points wildcard</b>" : "Needs a <b>points wildcard</b>"}${taken}, with`, th.map(x => pointsNeed(t, x)), p.allowed));
+      }
+      return parts.join("");
+    }
+
+    const word = {
+      playoffs: { clinched: "In, whatever else happens", in: "In, barring a historic swing in points", out: "Realistically out", eliminated: "Out" },
+      bye: { clinched: "Gets the bye, whatever else happens", in: "Gets the bye, barring a historic swing in points", out: "Realistically no bye", eliminated: "No bye" },
+    };
+    const resRow = (id, res, goal) => {
+      const st = state(id, res, goal), o = O[id].next[res];
+      return `<div class="sc-res"><span class="chip ${res === "win" ? "good" : "bad"}">${res === "win" ? "Win" : "Lose"}</span><div>${st === "open" ? conditions(id, res, goal) : `<p>${word[goal][st]}</p>`}</div>` +
+        `<b>${st === "open" && o ? pct(o[goal]) : ""}</b></div>`;
+    };
+    const goalBlock = (id, goal, title) => {
+      const st = overall(id, goal);
+      const body = st === "clinched" ? `<p class="note">Clinched. Nothing needed this week.</p>`
+        : st === "in" ? `<p class="note">As good as in, win or lose. Only a historic swing in points could change it.</p>`
+        : resRow(id, "win", goal) + resRow(id, "lose", goal);
+      return `<div class="sc-goal"><h3><span>${title}</span><span>${st === "clinched" ? "✓" : pct(O[id][goal])}</span></h3>${body}</div>`;
+    };
+
+    const po = {}, bye = {};
+    ids.forEach(id => { po[id] = overall(id, "playoffs"); bye[id] = overall(id, "bye"); });
+    const isIn = x => x === "clinched" || x === "in", isOut = x => x === "eliminated" || x === "out";
+    const alive = ids.filter(id => !isOut(po[id])), longShots = ids.filter(id => isOut(po[id]));
+
+    $("scTitle").textContent = `Week ${wk}: what everyone needs`;
+    $("scNote").textContent = `The last week of the regular season. Top 4 by record make it, plus the two highest point totals among everyone else; seeds 1 and 2 get a first-round bye.`;
+    const line = (label, a) => a.length ? `<span><b>${label}:</b> ${list(a)}</span>` : "";
+    $("scSummary").innerHTML =
+      line("Bye locked up", ids.filter(id => isIn(bye[id]))) +
+      line("Playing for a bye", ids.filter(id => bye[id] === "open")) +
+      line("In the playoffs", ids.filter(id => isIn(po[id]))) +
+      line("Fighting for a spot", ids.filter(id => po[id] === "open")) +
+      `<span class="note">Percentages are the chance given that result. "Up" and "down" are season points before week ${wk}, so that's the margin to make up or protect this week. Odds don't count any points already scored this week.</span>`;
+
+    $("scGrid").innerHTML = alive.map(id => {
+      const y = F[id].opp, a = L.matchups[wk][id][1], b = L.matchups[wk][y][1];
+      const chip = isIn(bye[id]) ? `<span class="chip good">Bye</span>` : isIn(po[id]) ? `<span class="chip good">In</span>` : `<span class="chip warn">Not safe yet</span>`;
+      return `<article class="sc"><div class="sc-head"><span class="seed">${seedOf[id]}</span>${teamCell(id)}${chip}</div>` +
+        `<div class="sc-game">${rec(id)} · ${S[id].pf.toFixed(2)} points · plays <b>${nm(y)}</b>${a || b ? ` (${a.toFixed(2)}–${b.toFixed(2)} so far)` : ""}</div>` +
+        goalBlock(id, "playoffs", "Playoffs") + (isOut(bye[id]) ? "" : goalBlock(id, "bye", "First-round bye")) + `</article>`;
+    }).join("");
+
+    // Teams that need a miracle: how far back they are of the last wildcard spot
+    const cut = ids.filter(id => seedOf[id] > 4).map(id => S[id].pf).sort((a, b) => b - a)[1];
+    $("scLong").style.display = longShots.length ? "" : "none";
+    $("scLong").innerHTML = `<table><thead><tr><th class="l">Needs a miracle</th><th class="l">Why</th><th>Playoffs</th></tr></thead><tbody>` + longShots.map(id => {
+      const back = cut - S[id].pf;
+      const why = po[id] === "eliminated" ? "Eliminated."
+        : [sure[id].win.playoffs.record ? "" : "Can't reach the top 4 on record.", back > 0 ? `${back.toFixed(2)} points behind the last wildcard spot with one game left.` : ""].filter(Boolean).join(" ");
+      return `<tr><td class="l">${teamCell(id)}</td><td class="l">${why}</td><td>${po[id] === "eliminated" ? "Out" : pct(O[id].playoffs)}</td></tr>`;
+    }).join("") + `</tbody></table>`;
   }
 
   // ---------- Week to week ----------
