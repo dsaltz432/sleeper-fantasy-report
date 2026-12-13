@@ -237,7 +237,6 @@ nav.jump a.live-link { border-color: var(--bad); color: var(--bad); }
 .lc-tick { stroke: var(--muted); stroke-width: 1; }
 .lc-break { stroke: var(--line); stroke-width: 1; }
 .lc-now { stroke: var(--muted); stroke-width: 1.5; opacity: .7; }
-.lc-team { cursor: default; }
 .lc-ln { fill: none; stroke: var(--c); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
 .lc-dot { fill: var(--c); stroke: var(--surface); stroke-width: 1.5; }
 .lc-lead { stroke: var(--c); stroke-width: 1; stroke-dasharray: 1 3; fill: none; opacity: .45; }
@@ -246,6 +245,16 @@ nav.jump a.live-link { border-color: var(--bad); color: var(--bad); }
 .lc.focus .lc-team { opacity: .15; }
 .lc.focus .lc-team.on { opacity: 1; }
 .lc-team.on .lc-ln { stroke-width: 3.5; }
+.lc-team { cursor: pointer; }
+.lc-grab { fill: none; stroke: transparent; stroke-width: 14; stroke-linejoin: round; pointer-events: stroke; }
+.lc:focus { outline: none; } .lc:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lc-read { pointer-events: none; }
+.lc-guide { stroke: var(--c); stroke-width: 1.25; stroke-dasharray: 3 3; }
+.lc-rdot { fill: var(--c); stroke: var(--surface); stroke-width: 2.5; }
+.lc-box { fill: var(--surface); stroke: var(--c); stroke-width: 1.5; filter: drop-shadow(0 2px 6px rgba(0,0,0,.18)); }
+.lc-bt { font-size: 11px; fill: var(--muted); font-weight: 600; }
+.lc-bv { font-family: var(--font-display); font-size: 22px; font-weight: 700; fill: var(--c); }
+.lc-bd { font-size: 10.5px; fill: var(--muted); } .lc-bd.up { fill: var(--good); } .lc-bd.down { fill: var(--bad); }
 @media (prefers-reduced-motion: no-preference) { .live-dot { animation: pulse 1.6s ease-in-out infinite; } }
 @keyframes pulse { 50% { opacity: .3; } }
 details.method { background: var(--surface); border: 1px solid var(--line); padding: 12px 16px; }
@@ -1294,16 +1303,48 @@ const SNAPSHOT = LEAGUE;
     const short = n => n.length > 22 ? n.slice(0, 21) + "…" : n;
     const teams = order.slice().reverse().map(id => {
       const c = teamColor(ids, id), y = Y(cur[id][k]);
-      return `<g class="lc-team" data-id="${id}" style="--c:${c}"><polyline class="lc-ln" points="${path(id)}"></polyline>` +
+      const line = path(id);
+      return `<g class="lc-team" data-id="${id}" style="--c:${c}"><polyline class="lc-grab" points="${line}"></polyline><polyline class="lc-ln" points="${line}"></polyline>` +
         `<circle class="lc-dot" cx="${xn.toFixed(1)}" cy="${y.toFixed(1)}" r="4"></circle>` +
         `<path class="lc-lead" d="M${(xn + 6).toFixed(1)},${y.toFixed(1)} L${(W - padR + 10).toFixed(1)},${ly[id].toFixed(1)}"></path>` +
         `<text class="lc-lab" x="${W - padR + 14}" y="${(ly[id] + 4).toFixed(1)}"><tspan class="lc-pct">${pct(cur[id][k])}</tspan> ${esc(short(names[id]))}</text>` +
         `<title>${esc(names[id])}: ${series.map(p => `${p.label} ${pct(p.odds[id][k])}`).join(" · ")}</title></g>`;
     }).join("");
     const desc = `${LIVE_METRICS.find(m => m.key === k).label} for every team through the weekend, now: ` + order.map(id => `${names[id]} ${pct(cur[id][k])}`).join(", ");
-    return `<svg class="lc" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(desc)}">${grid}${ticks}` +
+    // What the readout needs to follow a team across the chart
+    LIVE.chart = { xs: series.map(p => X(p.t)), Y, top, plotH, right: W - padR, series, k, names, ids };
+    return `<svg class="lc" viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label="${esc(desc)}. Click a team to follow its line; use the arrow keys to step through the readings.">${grid}${ticks}` +
       `<line class="lc-now" x1="${xn.toFixed(1)}" x2="${xn.toFixed(1)}" y1="${top - 6}" y2="${top + plotH}"></line>` +
-      `<text class="lc-x" x="${xn.toFixed(1)}" y="${top - 8}">now</text>${teams}</svg>`;
+      `<text class="lc-x" x="${xn.toFixed(1)}" y="${top - 8}">now</text>${teams}<g class="lc-read" aria-live="polite"></g></svg>`;
+  }
+
+  // Readout for the pinned team at reading i: guide line, dot, and a box with the time and odds
+  function liveReadout(i) {
+    const C = LIVE.chart, svg = $("liveChart").querySelector("svg"), id = LIVE.pinned;
+    const box = svg && svg.querySelector(".lc-read");
+    if (!box) return;
+    if (id == null || !C || !C.series.length) { box.innerHTML = ""; return; }
+    i = Math.max(0, Math.min(C.series.length - 1, i));
+    LIVE.readAt = i;
+    const p = C.series[i], v = p.odds[id][C.k], prev = i ? C.series[i - 1].odds[id][C.k] : null;
+    const x = C.xs[i], y = C.Y(v), c = teamColor(C.ids, Number(id));
+    const d = prev == null ? null : Math.round((v - prev) * 100);
+    const line2 = d == null ? "before any games" : d === 0 ? "no change from the reading before" : `${d > 0 ? "▲" : "▼"} ${Math.abs(d)} pt${Math.abs(d) === 1 ? "" : "s"} from the reading before`;
+    const bw = 196, bh = 52, bx = x + 12 + bw > C.right ? x - 12 - bw : x + 12, by = Math.max(C.top, Math.min(C.top + C.plotH - bh, y - bh / 2));
+    box.style.setProperty("--c", c);
+    box.innerHTML = `<line class="lc-guide" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${C.top}" y2="${C.top + C.plotH}"></line>` +
+      `<circle class="lc-rdot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6"></circle>` +
+      `<rect class="lc-box" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw}" height="${bh}" rx="4"></rect>` +
+      `<text class="lc-bt" x="${(bx + 10).toFixed(1)}" y="${(by + 17).toFixed(1)}">${esc(p.label)} · ${esc(C.names[id].length > 18 ? C.names[id].slice(0, 17) + "…" : C.names[id])}</text>` +
+      `<text class="lc-bv" x="${(bx + 10).toFixed(1)}" y="${(by + 38).toFixed(1)}">${pct(v)}</text>` +
+      `<text class="lc-bd${d > 0 ? " up" : d < 0 ? " down" : ""}" x="${(bx + 52).toFixed(1)}" y="${(by + 37).toFixed(1)}">${line2}</text>`;
+  }
+  // Reading nearest to where the pointer is on the chart
+  function nearestReading(svg, clientX) {
+    const C = LIVE.chart, pt = svg.createSVGPoint(); pt.x = clientX; pt.y = 0;
+    const x = pt.matrixTransform(svg.getScreenCTM().inverse()).x;
+    let best = 0; C.xs.forEach((v, i) => { if (Math.abs(v - x) < Math.abs(C.xs[best] - x)) best = i; });
+    return best;
   }
 
   // Pick one team out on the chart (kept across redraws)
@@ -1314,8 +1355,41 @@ const SNAPSHOT = LEAGUE;
     svg.classList.toggle("focus", id != null);
     svg.querySelectorAll(".lc-team").forEach(g => g.classList.toggle("on", g.dataset.id === id));
   }
-  $("liveChart").addEventListener("mouseover", e => { const g = e.target.closest(".lc-team"); liveFocus(g ? g.dataset.id : null); });
-  $("liveChart").addEventListener("mouseleave", () => liveFocus(null));
+  // Hover picks a team out; click pins it, then moving across the chart (or the arrow keys)
+  // shows its odds at each reading. Click it again, click empty space or press Escape to let go.
+  function livePin(id) {
+    LIVE.pinned = id;
+    liveFocus(id);
+    liveReadout(LIVE.chart ? LIVE.chart.series.length - 1 : 0);
+  }
+  $("liveChart").addEventListener("mouseover", e => { if (LIVE.pinned != null) return; const g = e.target.closest(".lc-team"); liveFocus(g ? g.dataset.id : null); });
+  $("liveChart").addEventListener("mouseleave", () => { if (LIVE.pinned == null) liveFocus(null); else liveReadout(LIVE.chart.series.length - 1); });
+  $("liveChart").addEventListener("click", e => {
+    const g = e.target.closest(".lc-team"), id = g ? g.dataset.id : null;
+    if (id == null || id === LIVE.pinned) { livePin(null); return; }
+    livePin(id);
+    const svg = $("liveChart").querySelector("svg");
+    if (svg) liveReadout(nearestReading(svg, e.clientX));
+  });
+  $("liveChart").addEventListener("pointermove", e => {
+    const svg = $("liveChart").querySelector("svg");
+    if (LIVE.pinned != null && svg && LIVE.chart) liveReadout(nearestReading(svg, e.clientX));
+  });
+  $("liveChart").addEventListener("keydown", e => {
+    if (!LIVE.chart) return;
+    const C = LIVE.chart;
+    if (e.key === "Escape") { livePin(null); return; }
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") { // pick the team above or below the pinned one
+      const cur = C.series[C.series.length - 1].odds, order = C.ids.slice().sort((a, b) => cur[b][C.k] - cur[a][C.k]).map(String);
+      const at = order.indexOf(LIVE.pinned), next = at < 0 ? 0 : Math.max(0, Math.min(order.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)));
+      const keep = LIVE.readAt; livePin(order[next]); if (at >= 0) liveReadout(keep);
+      return;
+    }
+    if (LIVE.pinned == null) { livePin(String(C.series[C.series.length - 1] && C.ids.slice().sort((a, b) => C.series[C.series.length - 1].odds[b][C.k] - C.series[C.series.length - 1].odds[a][C.k])[0])); return; }
+    liveReadout((LIVE.readAt ?? C.series.length - 1) + (e.key === "ArrowRight" ? 1 : -1));
+  });
 
   function drawLive(data) {
     const token = ++LIVE.token;
@@ -1357,7 +1431,7 @@ const SNAPSHOT = LEAGUE;
     $("liveNote").textContent = (data.status === "final"
       ? `Every week ${wk} game is over; these odds use the final scores until Sleeper locks in the week.`
       : `Odds with the week ${wk} scores so far; about ${Math.round(left * 100)}% of the league's projected starting points are still to play.`) +
-      ` The chart follows every team through the weekend's game hours (hover a team to pick it out), from kickoff to now, with a reading every ${Math.round(intervalMs / 60000)} minutes; the page updates on that schedule and whenever you refresh.`;
+      ` The chart follows every team through the weekend's game hours (hover a team to pick it out; click its line, then move across the chart to see its odds at every reading), from kickoff to now, with a reading every ${Math.round(intervalMs / 60000)} minutes; the page updates on that schedule and whenever you refresh.`;
 
     const cpOdds = i => LIVE.cpOdds[cps[i].at];
     function draw() {
@@ -1373,7 +1447,9 @@ const SNAPSHOT = LEAGUE;
       // Everyone on one chart; hover a team (line or label) to pick it out
       const names = {}; ids.forEach(id => names[id] = L.teams[id].team);
       $("liveChart").innerHTML = liveChart(ids, series, axis, nowT, k, names);
-      liveFocus(LIVE.focus);
+      if (LIVE.pinned != null && !ids.map(String).includes(LIVE.pinned)) LIVE.pinned = null;
+      liveFocus(LIVE.pinned ?? LIVE.focus);
+      if (LIVE.pinned != null) liveReadout(Math.min(LIVE.readAt ?? series.length - 1, series.length - 1));
       // Matchup scores
       $("liveGames").innerHTML = games.map(([a, b]) => {
         const g = Engine.liveGame(Llive, M, a, b), t = data.teams;
