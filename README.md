@@ -18,6 +18,7 @@ refreshing by hand from week to week or season to season.
 | `public/index.html` | The site: data snapshot, ranking and simulation engine, and rendering, all inline |
 | `server/index.js` | Express: `/api/health`, `/api/projections` and the static files in `public/` |
 | `server/projections.js` | Finds the league, scores Sleeper's player projections with the league's settings, and picks each team's best lineup per week |
+| `server/live.js` | Live mode: scores so far and how much of each lineup is still to play (Sleeper + ESPN game clocks), with a checkpoint every 30 minutes |
 | `server/sleeper.js` | Sleeper client (fetch with timeout and retries) |
 
 ## Running locally
@@ -32,6 +33,7 @@ You can also open `public/index.html` straight from disk; it then uses the saved
 
 ## What's on the page
 
+- **Live odds** (only while a week is being played): odds with the scores so far, each matchup's projected final and win chance, and how every team's odds moved since kickoff, checkpoint by checkpoint every 30 minutes. Updates every 30 minutes and on every page refresh.
 - **Final week** (only while one regular-season week is left): what each team needs to make the playoffs or get a top-2 bye, win or lose, with exact point margins.
 - **Standings** seeded by league rules: top 4 by record, then the two highest point totals among everyone else (seeds 5 and 6). Seeds 7–12 go to the losers bracket.
 - **Points wildcard race** for seeds 5 and 6.
@@ -58,6 +60,8 @@ All optional.
 | `SLEEPER_LEAGUE_ID` | | Pin a league instead of looking it up |
 | `SLEEPER_LEAGUE_NAME` | `The last league` | |
 | `SLEEPER_USER_ID` | Saltz's Sleeper id | |
+| `LIVE_INTERVAL_MS` | `1800000` (30 minutes) | How often live checkpoints are saved, on the clock |
+| `LIVE_HISTORY_FILE` | `data/live-history.json` | Where checkpoints are kept (put it on a Railway volume to survive redeploys) |
 | `REFRESH_INTERVAL_MS` | `10800000` (3 hours) | How often projections are rebuilt (if a rebuild fails, the last good copy stays) |
 
 ## Deploying (Railway)
