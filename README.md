@@ -33,7 +33,7 @@ You can also open `public/index.html` straight from disk; it then uses the saved
 
 ## What's on the page
 
-- **Live odds** (only while a week is being played): odds with the scores so far, each matchup's projected final and win chance, and how every team's odds moved since kickoff, checkpoint by checkpoint every 30 minutes. Updates every 30 minutes and on every page refresh.
+- **Live odds** (only while a week is being played): odds with the scores so far, each matchup's projected final, and one chart of every team's playoff (or bye, title, Toilet Bowl, matchup win) odds hour by hour across the weekend, from a reading every 30 minutes. Updates every 30 minutes and on every page refresh.
 - **Final week** (only while one regular-season week is left): what each team needs to make the playoffs or get a top-2 bye, win or lose, with exact point margins.
 - **Standings** seeded by league rules: top 4 by record, then the two highest point totals among everyone else (seeds 5 and 6). Seeds 7–12 go to the losers bracket.
 - **Points wildcard race** for seeds 5 and 6.
