@@ -215,6 +215,22 @@ td.sp { padding: 4px 10px; }
 .sc-res p { margin: 0; }
 .sc-res ul { margin: 2px 0 6px; padding-left: 18px; font-variant-numeric: tabular-nums; }
 .sc-long td { white-space: normal; }
+/* Live mode */
+nav.jump a.live-link { border-color: var(--bad); color: var(--bad); }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); display: inline-block; margin-right: 6px; vertical-align: 1px; }
+.live-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.live-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.lg { background: var(--surface); border: 1px solid var(--line); padding: 10px 14px; display: grid; gap: 5px; }
+.lg-line { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; gap: 10px; font-size: 13.5px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.lg-line span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-line b { font-size: 16px; }
+.lg-line .pj { font-size: 12px; color: var(--muted); }
+.lg-line .wp { text-align: right; font-weight: 600; }
+.lg .path { display: flex; justify-content: space-between; }
+#liveGrid th.l, #liveGrid td.l { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
+#liveGrid td.wk.up { color: var(--good); } #liveGrid td.wk.down { color: var(--bad); }
+@media (prefers-reduced-motion: no-preference) { .live-dot { animation: pulse 1.6s ease-in-out infinite; } }
+@keyframes pulse { 50% { opacity: .3; } }
 details.method { background: var(--surface); border: 1px solid var(--line); padding: 12px 16px; }
 details.method summary { cursor: pointer; font-family: var(--font-display); text-transform: uppercase; font-weight: 600; letter-spacing: .05em; }
 details.method ul { margin: 10px 0 4px; padding-left: 20px; display: grid; gap: 6px; max-width: 80ch; }
@@ -242,8 +258,18 @@ footer { padding-top: 30px; font-size: 12.5px; color: var(--muted); }
     <div class="status"><span><span class="dot" id="dot"></span><span id="dataStatus">Loading…</span></span><span id="simStatus"></span></div>
   </header>
   <nav class="jump" aria-label="Sections">
-    <a href="#scenarios" id="scenariosLink" style="display:none">Final week</a><a href="#standings">Standings</a><a href="#race">Points race</a><a href="#odds">Odds</a><a href="#trends">Week to week</a><a href="#power">Power rankings</a><a href="#schedule">Schedule</a><a href="#sim">Simulator</a><a href="#method">How it works</a>
+    <a href="#live" id="liveLink" class="live-link" style="display:none"><span class="live-dot"></span>Live</a><a href="#scenarios" id="scenariosLink" style="display:none">Final week</a><a href="#standings">Standings</a><a href="#race">Points race</a><a href="#odds">Odds</a><a href="#trends">Week to week</a><a href="#power">Power rankings</a><a href="#schedule">Schedule</a><a href="#sim">Simulator</a><a href="#method">How it works</a>
   </nav>
+
+  <section id="live" style="display:none">
+    <div class="sec-head"><h2 id="liveTitle">Live odds</h2><div class="live-meta"><span class="path" id="liveStatus"></span><button type="button" class="btn" id="liveRefresh">Refresh now</button></div></div>
+    <p class="note" id="liveNote"></p>
+    <div class="live-games" id="liveGames"></div>
+    <div class="trend-bar"><div class="tabs" id="liveTabs" role="tablist" aria-label="Odds to show"></div></div>
+    <p class="note" id="liveMovers"></p>
+    <div class="card scroll"><table id="liveTable"></table></div>
+    <div class="card scroll"><table class="heat" id="liveGrid"></table></div>
+  </section>
 
   <section id="scenarios" style="display:none">
     <div class="sec-head"><h2 id="scTitle">What everyone needs</h2><p class="note" id="scNote"></p></div>
@@ -511,11 +537,18 @@ const SNAPSHOT = LEAGUE;
     ids.forEach(id => acc[id] = { playoffs: 0, top4: 0, wild: 0, bye: 0, final: 0, champ: 0, losers: 0, last: 0, wins: 0, pf: 0, seedDist: new Array(T).fill(0), next: { win: { n: 0, playoffs: 0, bye: 0 }, lose: { n: 0, playoffs: 0, bye: 0 } } });
     const remaining = [];
     for (let wk = L.lastScoredWeek + 1; wk <= L.regSeasonWeeks; wk++) remaining.push(pairs(L.matchups[wk]));
+    // L.liveWeek = { week, teams: { id: { pts, frac } } }: the week being played, with scores so far
+    const LW = liveWeekOf(L);
 
     for (let k = 0; k < nSims; k++) {
       const off = {};
       ids.forEach(id => off[id] = M.strengthSd * gauss(rng));
-      const play = (id, wk) => M.muWeek(id, wk) + off[id] + M.weeklySd * gauss(rng);
+      const play = (id, wk) => {
+        const lv = LW && wk === LW.week && LW.teams[id];
+        if (!lv) return M.muWeek(id, wk) + off[id] + M.weeklySd * gauss(rng);
+        // Live week: the score so far stands; only the share of the lineup still to play is random
+        return lv.pts + lv.frac * (M.muWeek(id, wk) + off[id]) + Math.sqrt(lv.frac) * M.weeklySd * gauss(rng);
+      };
       const wins = {}, pf = {}, nextRes = {};
       ids.forEach(id => { wins[id] = s[id].w + 0.5 * s[id].t; pf[id] = s[id].pf; });
       remaining.forEach((wkPairs, wi) => { const wk = L.lastScoredWeek + 1 + wi; for (const [a, b] of wkPairs) {
@@ -568,6 +601,21 @@ const SNAPSHOT = LEAGUE;
     return { teams: out, model: M, nSims, remaining };
   }
 
+
+  // The live week, if it's the next week to be played and covers every team
+  function liveWeekOf(L) {
+    const LW = L.liveWeek;
+    return LW && LW.week === L.lastScoredWeek + 1 && teamIds(L).every(id => LW.teams[id]) ? LW : null;
+  }
+
+  // Live head-to-head: expected final score and win chance for a and b in the live week
+  function liveGame(L, M, a, b) {
+    const LW = liveWeekOf(L), wk = LW.week;
+    const one = id => { const lv = LW.teams[id]; return { mean: lv.pts + lv.frac * M.muWeek(id, wk), v: lv.frac * M.weeklySd ** 2 + (lv.frac * M.strengthSd) ** 2 }; };
+    const A = one(a), B = one(b), sdv = Math.sqrt(A.v + B.v);
+    const pa = sdv > 1e-9 ? 0.5 * (1 + erf((A.mean - B.mean) / sdv / Math.SQRT2)) : A.mean > B.mean ? 1 : A.mean < B.mean ? 0 : 0.5;
+    return { a: A.mean, b: B.mean, pa };
+  }
 
   // Returns the roster that finishes last. Losers advance.
   // 4 teams: 7v10, 8v9; the two losers meet.
@@ -693,11 +741,12 @@ const SNAPSHOT = LEAGUE;
     return out;
   }
 
+  function erf(x) { const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return s * y; }
   function avg(a) { return a.reduce((x, y) => x + y, 0) / a.length; }
   function sd(a) { const m = avg(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); }
   function z(a) { const m = avg(a), d = Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length) || 1; return a.map(v => (v - m) / d); }
 
-  const API = { stats, seed, powerRankings, simulate, model, pairs, teamIds, projRos, projWeight, asOf, seedsAfter, finalWeek };
+  const API = { stats, seed, powerRankings, simulate, model, pairs, teamIds, projRos, projWeight, asOf, seedsAfter, finalWeek, liveWeekOf, liveGame };
   if (typeof module !== "undefined") module.exports = API; else root.Engine = API;
 })(this);
 
@@ -715,7 +764,7 @@ const SNAPSHOT = LEAGUE;
   // The site's server (/api/projections) picks this season's league and keeps
   // projected lineups fresh; results come straight from Sleeper.
   async function loadLive() {
-    const P = await fetch("/api/projections").then(r => r.ok ? r.json() : null).catch(() => null);
+    const [P, LV] = await Promise.all([fetch("/api/projections").then(r => r.ok ? r.json() : null).catch(() => null), fetchLive()]);
     const LEAGUE_ID = (P && P.leagueId) || SNAPSHOT.id;
     const j = u => fetch(API + u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
     const [lg, users, rosters] = await Promise.all([j(`/league/${LEAGUE_ID}`), j(`/league/${LEAGUE_ID}/users`), j(`/league/${LEAGUE_ID}/rosters`)]);
@@ -735,8 +784,9 @@ const SNAPSHOT = LEAGUE;
     const last = Math.min(st.last_scored_leg || 0, regSeasonWeeks);
     if (last < 1) throw new Error("no completed weeks");
     return { id: LEAGUE_ID, name: lg.name, season: Number(lg.season), currentWeek: st.leg || last + 1, lastScoredWeek: last,
-      regSeasonWeeks, playoffWeekStart: st.playoff_week_start || 15, teams, ppts, matchups, live: true, proj: P || (LEAGUE_ID === SNAPSHOT.id ? SNAPSHOT.proj : null) };
+      regSeasonWeeks, playoffWeekStart: st.playoff_week_start || 15, teams, ppts, matchups, live: true, proj: P || (LEAGUE_ID === SNAPSHOT.id ? SNAPSHOT.proj : null), liveData: LV };
   }
+  const fetchLive = () => fetch("/api/live", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null);
 
   function render(L, liveNote) {
     const ids = Engine.teamIds(L);
@@ -766,6 +816,8 @@ const SNAPSHOT = LEAGUE;
     const rec = id => `${S[id].w}-${S[id].l}${S[id].t ? "-" + S[id].t : ""}`;
 
     drawScenarios(L, R, S, seedOf, teamCell, rec);
+    LIVE.ctx = { L, R, teamCell, S };
+    drawLive(L.liveData);
 
     // ---- odds table (sortable)
     const cols = [
@@ -926,6 +978,7 @@ const SNAPSHOT = LEAGUE;
           ? `Projections refresh from Sleeper automatically every few hours (last update ${L.proj.asOf}).`
           : `Projections come from a saved snapshot, because the site's projection service couldn't be reached.`] : []),
       `<b>Final week:</b> when one regular-season week is left, the page checks every win/loss combination of the remaining games and lists what each team needs. Point margins come from season totals before the week's games. A points gap the model gives less than a 1% chance of closing is treated as settled; "clinched" is only used when no score could change it. Tied games are ignored.`,
+      `<b>Live odds:</b> while a week is being played, each team's score so far is locked in and only the part of its starting lineup still to play is simulated. How much is left comes from each starter's projection and the NFL game clock (ESPN's scoreboard): a player whose game is in the 3rd quarter with 8 minutes left has about 32% of his projection still to come. The team's expected final is its score so far plus that share of its usual weekly expectation, and the randomness shrinks the same way, so a team with everyone finished can't move. The server saves the scores every 30 minutes (on the hour and half hour) and the page re-simulates each saved moment to show how the odds moved; refreshing the page always uses the latest scores.`,
       `<b>Week to week</b> re-runs the same simulation as it stood after each past week, using only the results through that week. Today's projections are used for every week, so the changes show what the games did, not roster moves.`,
       `<b>Luck</b> is actual wins minus the wins a team would expect from its all-play record.`,
       `<b>Scoring:</b> all points come straight from Sleeper using league settings (PPR, 5-point passing TDs, 0.04 per passing yard, 0.1 per completion and −0.1 per incompletion, −1 per interception, −2 per fumble lost, and bonus points for 40+ yard plays).`,
@@ -1146,6 +1199,127 @@ const SNAPSHOT = LEAGUE;
     };
     setTimeout(step, 50);
   }
+
+  // ---------- Live mode ----------
+  // While a week is being played: odds with the scores so far, re-run on every refresh and
+  // every 30 minutes, plus the server's 30-minute checkpoints to show how they moved.
+  const LIVE_METRICS = [{ key: "playoffs", label: "Make playoffs" }, { key: "bye", label: "Top-2 bye" }, { key: "champ", label: "Win title" }, { key: "last", label: "Toilet Bowl" }];
+  const LIVE = { metric: "playoffs", token: 0, timer: null, ctx: null, data: null, cpOdds: {} };
+  const timeFmt = (iso, withDay) => new Date(iso).toLocaleString("en-US", Object.assign({ hour: "numeric", minute: "2-digit" }, withDay ? { weekday: "short" } : {}));
+
+  function drawLive(data) {
+    const token = ++LIVE.token;
+    clearTimeout(LIVE.timer);
+    const { L, R, teamCell, S } = LIVE.ctx;
+    const ids = Engine.teamIds(L);
+    const ok = data && data.teams && String(data.leagueId) === String(L.id) && (data.status === "live" || data.status === "final") &&
+      Engine.liveWeekOf(Object.assign({}, L, { liveWeek: data }));
+    $("live").style.display = $("liveLink").style.display = ok ? "" : "none";
+    if (!ok) { if (data && data.status === "pre") scheduleLive(data); return; }
+    if (LIVE.data && LIVE.data.week !== data.week) LIVE.cpOdds = {};
+    LIVE.data = data;
+    const wk = data.week, intervalMs = data.intervalMs || 30 * 60 * 1000;
+    const withWeek = teams => Object.assign({}, L, { liveWeek: { week: wk, teams } });
+    const Llive = withWeek(data.teams);
+    const now = Engine.simulate(Llive, N_SIMS).teams;
+    const M = Engine.model(L);
+    const cps = (data.checkpoints || []).filter(c => ids.every(id => c.teams[id]));
+    const days = new Set(cps.map(c => new Date(c.at).toDateString()).concat(new Date(data.updatedAt).toDateString())).size > 1;
+    const left = ids.reduce((a, id) => a + data.teams[id].frac, 0) / ids.length;
+
+    $("eyebrow").textContent = `Sleeper league · ${L.season} season · Week ${wk} ${data.status === "final" ? "games final" : "in progress"}`;
+    $("liveTitle").textContent = `Live odds · week ${wk}`;
+    const next = data.status === "live" ? new Date(Math.ceil(Date.now() / intervalMs) * intervalMs) : null;
+    $("liveStatus").textContent = `Scores as of ${timeFmt(data.updatedAt, days)}` + (next ? ` · next update ${timeFmt(next.toISOString())}` : " · all games final");
+    $("liveNote").textContent = data.status === "final"
+      ? `Every week ${wk} game is over; these odds use the final scores until Sleeper locks in the week.`
+      : `Odds with the week ${wk} scores so far. About ${Math.round(left * 100)}% of the league's projected starting points are still to play. Updates every ${Math.round(intervalMs / 60000)} minutes and whenever you refresh.`;
+
+    // Matchups
+    const games = Engine.pairs(L.matchups[wk]);
+    $("liveGames").innerHTML = games.map(([a, b]) => {
+      const g = Engine.liveGame(Llive, M, a, b);
+      const line = (id, proj, p) => `<div class="lg-line"><span>${esc(L.teams[id].team)}</span><span><b>${f1(data.teams[id].pts)}</b> <span class="pj">→ ${f1(proj)}</span></span><span class="wp">${pct(p)}</span></div>`;
+      const ph = g.pa;
+      return `<div class="lg">${line(a, g.a, ph)}<div class="split"><i class="a" style="width:${(ph * 100).toFixed(1)}%"></i><i class="b" style="width:${((1 - ph) * 100).toFixed(1)}%"></i></div>${line(b, g.b, 1 - ph)}` +
+        `<div class="path"><span>${Math.round(data.teams[a].frac * 100)}% left</span><span>score → projected final · win chance</span><span>${Math.round(data.teams[b].frac * 100)}% left</span></div></div>`;
+    }).join("");
+
+    const cpOdds = i => LIVE.cpOdds[cps[i].at];
+    function draw() {
+      if (token !== LIVE.token) return;
+      const k = LIVE.metric, label = LIVE_METRICS.find(m => m.key === k).label;
+      $("liveTabs").innerHTML = LIVE_METRICS.map(m => `<button type="button" class="tab" role="tab" aria-selected="${m.key === k}" data-k="${m.key}">${m.label}</button>`).join("");
+      $("liveTabs").querySelectorAll(".tab").forEach(b => b.onclick = () => { LIVE.metric = b.dataset.k; draw(); });
+      // Timeline: before kickoff, each checkpoint, now
+      const cols = [{ label: "Kickoff", odds: R.teams }].concat(cps.map((c, i) => ({ label: timeFmt(c.at, days), odds: cpOdds(i) })), [{ label: "Now", odds: now, cur: true }]);
+      const prevCp = cps.length && cpOdds(cps.length - 1);
+      const dlt = d => { const v = Math.round(d * 100); return v === 0 ? `<span class="delta flat">±0</span>` : `<span class="delta ${v > 0 ? "up" : "down"}">${v > 0 ? "▲" : "▼"} ${Math.abs(v)}</span>`; };
+      const rows = ids.slice().sort((a, b) => (now[b][k] - now[a][k]) || (now[b].playoffs - now[a].playoffs));
+      const byD = ids.slice().sort((a, b) => (now[b][k] - R.teams[b][k]) - (now[a][k] - R.teams[a][k]));
+      const mv = (id, verb) => { const n = Math.abs(Math.round((now[id][k] - R.teams[id][k]) * 100)); return n ? `${esc(L.teams[id].team)} ${verb} ${n} pt${n === 1 ? "" : "s"} (${pct(R.teams[id][k])} → ${pct(now[id][k])})` : ""; };
+      $("liveMovers").innerHTML = `<b>${esc(label)} since kickoff:</b> ` + ([mv(byD[0], "up") && "biggest rise: " + mv(byD[0], "up"), mv(byD[byD.length - 1], "down") && "biggest drop: " + mv(byD[byD.length - 1], "down")].filter(Boolean).join(" · ") || "no change yet.");
+
+      const spark = id => {
+        const pts = cols.map((c, i) => [i, c.odds && c.odds[id][k], c.label]).filter(p => p[1] != null);
+        const W = 132, H = 30, pad = 3, x = i => pad + (W - 2 * pad) * i / Math.max(1, cols.length - 1), y = v => H - pad - (H - 2 * pad) * v;
+        const lastPt = pts[pts.length - 1];
+        return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(label)} through the week: ${pts.map(p => `${p[2]} ${pct(p[1])}`).join(", ")}">` +
+          `<line class="mid" x1="${pad}" x2="${W - pad}" y1="${y(0.5)}" y2="${y(0.5)}"></line>` +
+          (pts.length > 1 ? `<polyline class="ln" points="${pts.map(p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ")}"></polyline>` : "") +
+          `<circle class="pt" cx="${x(lastPt[0]).toFixed(1)}" cy="${y(lastPt[1]).toFixed(1)}" r="3.5"></circle>` +
+          pts.map(p => `<circle class="hit" cx="${x(p[0]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="6"><title>${esc(p[2])}: ${pct(p[1])}</title></circle>`).join("") + `</svg>`;
+      };
+      $("liveTable").innerHTML = `<thead><tr><th class="l">Team</th><th>Score</th><th>Left</th><th>${esc(label)} now</th><th>Since kickoff</th><th>Last 30 min</th><th class="l">Through the week</th></tr></thead><tbody>` +
+        rows.map(id => {
+          const t = data.teams[id];
+          return `<tr><td class="l">${teamCell(id)}</td><td><b>${f1(t.pts)}</b></td><td>${Math.round(t.frac * 100)}%</td><td><b>${pct(now[id][k])}</b></td>` +
+            `<td>${dlt(now[id][k] - R.teams[id][k])}</td><td>${prevCp ? dlt(now[id][k] - prevCp[id][k]) : cps.length ? "…" : "–"}</td><td class="l sp">${spark(id)}</td></tr>`;
+        }).join("") + `</tbody>`;
+      // Every checkpoint, so you can see the odds move half hour by half hour
+      $("liveGrid").innerHTML = `<thead><tr><th class="l">${esc(label)}</th>${cols.map(c => `<th class="wk">${esc(c.label)}</th>`).join("")}</tr></thead><tbody>` +
+        rows.map(id => `<tr><td class="l">${teamCell(id)}</td>` + cols.map((c, i) => {
+          if (!c.odds) return `<td class="wk pending">…</td>`;
+          const v = c.odds[id][k], pv = i ? cols[i - 1].odds && cols[i - 1].odds[id][k] : null;
+          const d = pv == null ? 0 : Math.round((v - pv) * 100);
+          return `<td class="wk${d > 0 ? " up" : d < 0 ? " down" : ""}${c.cur ? " cur" : ""}" title="${esc(L.teams[id].team)} · ${esc(c.label)}: ${pct(v)}${pv == null ? "" : ` (${d > 0 ? "+" : ""}${d})`}">${pct(v)}</td>`;
+        }).join("") + `</tr>`).join("") + `</tbody>`;
+      const grid = $("liveGrid").parentElement;
+      grid.scrollLeft = grid.scrollWidth;
+    }
+    draw();
+    // Fill in checkpoints newest first, one per tick
+    const queue = cps.map((c, i) => i).filter(i => !cpOdds(i)).reverse();
+    const step = () => {
+      if (token !== LIVE.token || !queue.length) return;
+      const i = queue.shift();
+      LIVE.cpOdds[cps[i].at] = Engine.simulate(withWeek(cps[i].teams), N_SIMS).teams;
+      draw();
+      setTimeout(step, 0);
+    };
+    setTimeout(step, 50);
+    scheduleLive(data);
+  }
+
+  // Next update: just after the server's next checkpoint (on the hour and half hour)
+  function scheduleLive(data) {
+    clearTimeout(LIVE.timer);
+    if (data.status === "final") return;
+    const every = data.intervalMs || 30 * 60 * 1000;
+    LIVE.timer = setTimeout(refreshLive, every - (Date.now() % every) + 45 * 1000);
+  }
+  async function refreshLive() {
+    const btn = $("liveRefresh");
+    btn.disabled = true; btn.textContent = "Updating…";
+    const data = await fetchLive();
+    btn.disabled = false; btn.textContent = "Refresh now";
+    if (data && LIVE.ctx) drawLive(data); else LIVE.timer = setTimeout(refreshLive, 5 * 60 * 1000);
+  }
+  $("liveRefresh").onclick = refreshLive;
+  // Coming back to a tab that sat in the background: catch up if the scores are stale
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && LIVE.data && LIVE.data.status === "live" && Date.now() - Date.parse(LIVE.data.updatedAt) > 5 * 60 * 1000) refreshLive();
+  });
 
   // ---------- Simulator ----------
   const SIM = { picks: {}, week: null, timer: null };
