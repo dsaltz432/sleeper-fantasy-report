@@ -23,10 +23,11 @@ test('buildLive weighs each starter by projection and how much of his game is le
   }
   const row = (id, team, td) => ({ player_id: id, team, stats: { pass_td: td } })
   const proj = { week: async () => [row('a', 'KC', 4), row('b', 'NE', 2), row('c', 'KC', 2), row('BUF', 'BUF', 2)] }
-  const games = async () => ({ KC: 0, NE: 0.5, BUF: 1 })
+  const games = async () => ({ left: { KC: 0, NE: 0.5, BUF: 1 }, kickoffs: ['2026-12-13T18:00:00.000Z'] })
   const s = await buildLive({ api, proj, games, env: {} })
   assert.equal(s.week, 14)
   assert.equal(s.status, 'live')
+  assert.deepEqual(s.kickoffs, ['2026-12-13T18:00:00.000Z'])
   assert.deepEqual(s.teams[1], { pts: 30, frac: 0.167, left: 5 }) // 5 of 30 projected points left
   assert.deepEqual(s.teams[2], { pts: 12, frac: 0.5, left: 10 })
 })

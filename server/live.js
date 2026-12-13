@@ -22,20 +22,25 @@ export function gameLeft(status) {
   return Math.min(1, Math.max(0, ((4 - period) * QUARTER + (Number(status.clock) || 0)) / (4 * QUARTER)))
 }
 
-/** { NFL team (Sleeper abbreviation): share of its game still to play } for one week. */
+/**
+ * One NFL week: left = { NFL team (Sleeper abbreviation): share of its game still to play },
+ * kickoffs = every game's start time (ISO), earliest first.
+ */
 export async function nflGames(season, week, { fetchJson = defaultFetchJson } = {}) {
   const d = await fetchJson(`${ESPN}?seasontype=2&week=${week}&dates=${season}`)
-  const out = {}
+  const left = {}, kickoffs = new Set()
   for (const e of d?.events ?? []) {
     const c = e.competitions?.[0]
-    const left = gameLeft(c?.status ?? e.status)
+    const share = gameLeft(c?.status ?? e.status)
+    const at = Date.parse(c?.date ?? e.date)
+    if (at) kickoffs.add(new Date(at).toISOString())
     for (const t of c?.competitors ?? []) {
       const ab = t.team?.abbreviation
-      if (ab) out[ESPN_TO_SLEEPER[ab] ?? ab] = left
+      if (ab) left[ESPN_TO_SLEEPER[ab] ?? ab] = share
     }
   }
-  if (!Object.keys(out).length) throw new Error(`no NFL games found for week ${week}`)
-  return out
+  if (!Object.keys(left).length) throw new Error(`no NFL games found for week ${week}`)
+  return { left, kickoffs: [...kickoffs].sort() }
 }
 
 async function defaultFetchJson(url) {
@@ -46,7 +51,7 @@ async function defaultFetchJson(url) {
 
 /**
  * The week in progress, in the shape the page reads (L.liveWeek):
- * { week, status: 'pre' | 'live' | 'final', teams: { rosterId: { pts, frac, left } } }
+ * { week, status: 'pre' | 'live' | 'final', teams: { rosterId: { pts, frac, left } }, kickoffs: [ISO time] }
  * pts is the score so far; frac is the share of the team's projected starting
  * lineup still to play (1 before any of its players kick off, 0 when all are done).
  * Returns { status: 'off' } outside the regular season.
@@ -72,7 +77,7 @@ export async function buildLive({ api = defaultApi, proj = defaultProj, games = 
     }
     cache.proj = { key, at: now, pts, team }
   }
-  const [matchups, left] = await Promise.all([api.matchups(leagueId, week), games(league.season, week)])
+  const [matchups, { left, kickoffs }] = await Promise.all([api.matchups(leagueId, week), games(league.season, week)])
   const { pts: projPts, team } = cache.proj
 
   const teams = {}
@@ -89,7 +94,7 @@ export async function buildLive({ api = defaultApi, proj = defaultProj, games = 
   }
   const shares = Object.values(left)
   const status = shares.every((x) => x === 1) ? 'pre' : shares.every((x) => x === 0) ? 'final' : 'live'
-  return { ...base, status, teams }
+  return { ...base, status, teams, kickoffs }
 }
 
 const round1 = (v) => Math.round(v * 10) / 10
