@@ -1125,7 +1125,7 @@ const SNAPSHOT = LEAGUE;
 
   // ---------- Week to week ----------
   // Odds as of the end of each past week, simulated in the background newest-first.
-  const TR = { metric: "playoffs", vs: null, sort: "now", token: 0 };
+  const TR = { metric: "playoffs", vs: null, picked: false, sort: "now", token: 0 };
   const TR_METRICS = [
     { key: "playoffs", label: "Make playoffs" }, { key: "bye", label: "Top-2 bye" },
     { key: "champ", label: "Win title" }, { key: "last", label: "Toilet Bowl" },
@@ -1141,7 +1141,9 @@ const SNAPSHOT = LEAGUE;
     const seedAt = {}; weeks.forEach(w => seedAt[w] = Engine.seedsAfter(L, w));
     const hist = {};
     hist[last] = { odds: R.teams, seedOf: seedAt[last] };
-    if (TR.vs == null || TR.vs >= last || TR.vs < 2) TR.vs = last - 1;
+    // Compare with the previous week, unless someone picked a week (the page first draws from the
+    // saved snapshot, then again with live results, so a default must follow the latest week)
+    if (!TR.picked || TR.vs == null || TR.vs >= last || TR.vs < 2) { TR.vs = last - 1; TR.picked = false; }
     const sign = v => v > 0 ? "+" : v < 0 ? "−" : "±";
     const ptsDelta = d => {
       const v = Math.round(d * 100);
@@ -1173,7 +1175,7 @@ const SNAPSHOT = LEAGUE;
       $("trendTabs").innerHTML = TR_METRICS.map(m => `<button type="button" class="tab" role="tab" aria-selected="${m.key === k}" data-k="${m.key}">${m.label}</button>`).join("");
       $("trendTabs").querySelectorAll(".tab").forEach(b => b.onclick = () => { TR.metric = b.dataset.k; draw(); });
       $("trendVs").innerHTML = weeks.filter(w => w < last).reverse().map(w => `<option value="${w}"${w === TR.vs ? " selected" : ""}>week ${w}${w === last - 1 ? " (last week)" : ""}${hist[w] ? "" : " …"}</option>`).join("");
-      $("trendVs").onchange = e => { TR.vs = +e.target.value; draw(); };
+      $("trendVs").onchange = e => { TR.vs = +e.target.value; TR.picked = true; draw(); };
 
       const rows = ids.map(id => {
         const v = now.odds[id][k], tv = then ? then.odds[id][k] : null;
